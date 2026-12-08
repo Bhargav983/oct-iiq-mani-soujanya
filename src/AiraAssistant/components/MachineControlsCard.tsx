@@ -20,10 +20,12 @@ export function MachineControlsCard({
   const [fan, setFan] = useState<FanSpeed>(machine.fan_speed);
   const [mode, setMode] = useState<MachineMode>(machine.mode);
   function changeTemperature(delta: number) {
-    const value = Math.min(MAX_SETPOINT, Math.max(MIN_SETPOINT, Math.round(temp) + delta));
-    setTemp(value);
+    setTemp(previous => Math.min(MAX_SETPOINT, Math.max(MIN_SETPOINT, Math.round(previous) + delta)));
+  }
+
+  function requestTemperatureConfirmation() {
     onAction({ type: 'setControl', machineId: machine.id, serviceItemId: machine.service_item_id,
-      machineName: machine.service_item_name, setting: 'temperature', value });
+      machineName: machine.service_item_name, setting: 'temperature', value: temp });
   }
 
   return (
@@ -46,14 +48,18 @@ export function MachineControlsCard({
 
           <Section label={s.temperature}>
             <div className="d-flex align-items-center justify-content-center gap-3">
-              <RoundBtn onClick={() => changeTemperature(-1)}>
+              <RoundBtn label={lang === 'ar' ? 'خفض درجة الحرارة' : lang === 'hi' ? 'तापमान घटाएँ' : 'Decrease temperature'} onClick={() => changeTemperature(-1)}>
                 <i className="bi bi-dash-lg" />
               </RoundBtn>
               <div className="fw-bold fs-4" style={{ minWidth: 80, textAlign: 'center' }}>{temp}°C</div>
-              <RoundBtn onClick={() => changeTemperature(1)}>
+              <RoundBtn label={lang === 'ar' ? 'رفع درجة الحرارة' : lang === 'hi' ? 'तापमान बढ़ाएँ' : 'Increase temperature'} onClick={() => changeTemperature(1)}>
                 <i className="bi bi-plus-lg" />
               </RoundBtn>
             </div>
+            <Button type="button" size="sm" variant="outline-primary" className="mt-2"
+              disabled={temp === machine.set_temperature} onClick={requestTemperatureConfirmation}>
+              {lang === 'ar' ? 'ضبط درجة الحرارة' : s.setTemp}
+            </Button>
           </Section>
 
           <Section label={s.fanSpeed}>
@@ -113,10 +119,11 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
     </Button>
   );
 }
-function RoundBtn({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+function RoundBtn({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <Button
       onClick={onClick}
+      aria-label={label}
       variant="light"
       className="d-flex align-items-center justify-content-center"
       style={{ width: 44, height: 44, borderRadius: '50%' }}

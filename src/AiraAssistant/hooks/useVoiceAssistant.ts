@@ -1,4 +1,5 @@
 import { MESSAGE_PLAYBACK_EVENT, messagePlaybackActive, stopMessagePlayback } from '../services/messagePlayback';
+import { microphoneErrorMessage } from '../services/microphoneError';
 import { ANDROID_AUDIO_EVENT, androidAudioBackgrounded, browserAudioReady, requestAndroidAudioState } from '../services/androidAudio';
 import { useMicVAD } from '@ricky0123/vad-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -1013,7 +1014,7 @@ export function useVoiceAssistant(
         armOnFirstGesture(error.message);
       } else if (error instanceof Error) {
         wakeFailureRef.current = true;
-        setErrorMessage(error.message);
+        setErrorMessage(microphoneErrorMessage(error.name, error.message) ?? error.message);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1278,7 +1279,7 @@ export function useVoiceAssistant(
       void releaseConversation().catch(reason => console.warn('Microphone release failed', reason));
       setErrorMessage(error instanceof Error && ['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(error.name)
         ? 'Microphone access is blocked. Enable microphone permission in your browser settings to use voice.'
-        : error instanceof Error ? error.message : 'Unable to start microphone.');
+        : error instanceof Error ? microphoneErrorMessage(error.name, error.message) || 'Unable to start microphone.' : 'Unable to start microphone.');
       updateState('ERROR');
     } finally {
       window.clearTimeout(timer);

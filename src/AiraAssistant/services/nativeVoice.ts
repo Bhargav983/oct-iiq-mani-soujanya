@@ -1,4 +1,5 @@
 import { detectVoiceRuntime } from './voiceEnvironment';
+import { microphoneErrorMessage } from './microphoneError';
 export type NativeVoiceMode = 'wake' | 'conversation' | 'dictation';
 export interface NativeVoiceEvent {
   event: string;
@@ -53,7 +54,9 @@ export function startNativeVoice(mode: NativeVoiceMode, lang: string, handler: (
     if (event.requestId !== requestId || disposed) return;
     if (event.event === 'start') clearTimeout(timer);
     if (event.event === 'end') cleanup();
-    handler(event);
+    handler(event.event === 'error'
+      ? { ...event, message: microphoneErrorMessage(event.error, event.message) }
+      : event);
   });
   function cleanup() {
     disposed = true;

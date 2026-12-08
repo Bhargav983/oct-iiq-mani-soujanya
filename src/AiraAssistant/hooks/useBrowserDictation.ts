@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserMicrophone, type MicrophoneLease } from '../services/browserMicrophone';
 import { voiceCapabilities } from '../services/voiceEnvironment';
 import { isIosApp, voiceLocale } from '../services/nativeVoice';
+import { microphoneErrorMessage } from '../services/microphoneError';
 import type { UseInlineDictationResult } from './useInlineDictation';
 
 /** SpeechRecognition.stop() is asynchronous; ownership lasts until end. */
@@ -95,13 +96,17 @@ export function useBrowserDictation(lang: string, onText: (text: string) => void
           if (final.trim()) callback.current(final.trim());
         };
         recognition.onerror = (event: any) => {
-          if (mounted.current && !session.cancelled && event.error !== 'aborted' && event.error !== 'no-speech') setErrorMessage(event.error);
+          if (mounted.current && !session.cancelled && event.error !== 'aborted' && event.error !== 'no-speech') {
+            setErrorMessage(microphoneErrorMessage(event.error) ?? event.error);
+          }
         };
         recognition.onend = session.end;
         recognition.start();
       } catch (error) {
         session.end();
-        if (mounted.current && !session.cancelled && (error as Error).name !== 'AbortError') setErrorMessage(error instanceof Error ? error.message : String(error));
+        if (mounted.current && !session.cancelled && (error as Error).name !== 'AbortError') {
+          setErrorMessage(error instanceof Error ? microphoneErrorMessage(error.name, error.message) ?? error.message : String(error));
+        }
       }
     })();
   }, [abort, lang]);
