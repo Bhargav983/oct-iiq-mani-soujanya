@@ -208,7 +208,7 @@ export function useVoiceAssistant(
       if (generation !== sessionGenerationRef.current || isUnmountedRef.current || stateRef.current !== 'LISTENING') return;
       stopRef.current();
       optionsRef.current.onSessionEnded?.();
-    }, 4000);
+    }, 10000);
   }, [clearSilenceTimer]);
 
   const updateState = useCallback((nextState: VoiceState) => {
