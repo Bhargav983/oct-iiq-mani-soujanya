@@ -1,7 +1,7 @@
 import type { Language } from '../types';
 
 const CHIME_DELAY_MS = 500;
-const FILLER_DELAY_MS = 2500;
+const FILLER_DELAY_MS = 3500;
 const FILLERS_BY_LANG: Record<Language, Array<{ text: string; url: string }>> = {
   en: [
     { text: 'Still checking that for you.', url: '/audio/aira/en/still-checking.mp3' },
@@ -29,6 +29,12 @@ export class ProcessingAudio {
   private oscillator: OscillatorNode | null = null;
   private generation = 0;
   private lastFillerIndex = -1;
+  private fillerStarted = false;
+  private fillerCompletedAt: number | null = null;
+  private fillerCompletion: Promise<void> | null = null;
+  private finishFiller: ((played: boolean) => void) | null = null;
+  private fallbackUtterance: SpeechSynthesisUtterance | null = null;
+  private handoffWaiters = new Set<() => void>();
 
   start(lang: Language = 'en'): void {
     this.stop();
@@ -41,8 +47,16 @@ export class ProcessingAudio {
     ++this.generation;
     this.timers.forEach(clearTimeout);
     this.timers = [];
+    this.finishFiller?.(false);
+    this.finishFiller = null;
+    this.fillerStarted = false;
+    this.fillerCompletedAt = null;
+    this.fillerCompletion = null;
+    this.handoffWaiters.forEach(resolve => resolve());
+    this.handoffWaiters.clear();
     const audio = this.audio;
     this.audio = null;
+    this.fallbackUtterance = null;
     if (typeof window !== 'undefined') {
       window.speechSynthesis?.cancel();
     }
@@ -62,6 +76,31 @@ export class ProcessingAudio {
     this.oscillator = null;
     void this.context?.close().catch(() => undefined);
     this.context = null;
+  }
+
+  async prepareResponsePlayback(paddingMs = 800): Promise<void> {
+    const generation = this.generation;
+    if (!this.fillerStarted) {
+      this.stop();
+      return;
+    }
+
+    await this.fillerCompletion;
+    if (generation !== this.generation || this.fillerCompletedAt === null) return;
+
+    const remaining = paddingMs - (Date.now() - this.fillerCompletedAt);
+    if (remaining <= 0) return;
+
+    await new Promise<void>(resolve => {
+      let timer: ReturnType<typeof setTimeout>;
+      const finish = () => {
+        clearTimeout(timer);
+        this.handoffWaiters.delete(finish);
+        resolve();
+      };
+      timer = setTimeout(finish, remaining);
+      this.handoffWaiters.add(finish);
+    });
   }
 
   private playChime(): void {
@@ -101,14 +140,42 @@ export class ProcessingAudio {
     const filler = list[this.nextFillerIndex(list.length)];
     const audio = new Audio(filler.url);
     this.audio = audio;
+    this.fillerStarted = true;
+    this.fillerCompletedAt = null;
+    let finishPlayback: ((played: boolean) => void) | null = null;
+    this.fillerCompletion = new Promise(resolve => {
+      let completed = false;
+      finishPlayback = played => {
+        if (completed) return;
+        completed = true;
+        if (this.finishFiller === finishPlayback) this.finishFiller = null;
+        if (played) this.fillerCompletedAt = Date.now();
+        resolve();
+      };
+    });
+    this.finishFiller = played => finishPlayback?.(played);
+    const finish = (played: boolean) => {
+      if (this.audio === audio) {
+        this.audio = null;
+        this.fallbackUtterance = null;
+      }
+      finishPlayback?.(played);
+    };
     audio.preload = 'auto';
     audio.onerror = () => {
-      if (this.audio !== audio || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      if (this.audio !== audio || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        finish(false);
+        return;
+      }
       const utterance = new SpeechSynthesisUtterance(filler.text);
+      this.fallbackUtterance = utterance;
       utterance.lang = lang === 'ar' ? 'ar-SA' : lang === 'hi' ? 'hi-IN' : 'en-US';
       utterance.volume = 0.35;
+      utterance.onend = () => finish(true);
+      utterance.onerror = () => finish(false);
       window.speechSynthesis.speak(utterance);
     };
+    audio.onended = () => finish(true);
     try {
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === 'function') {

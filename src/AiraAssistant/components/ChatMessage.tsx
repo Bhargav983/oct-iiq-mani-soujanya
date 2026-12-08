@@ -216,7 +216,7 @@ function SpeakButton({ text, lang }: { text: string; lang: Language }) {
   async function listen() {
     if (status !== 'idle') { stopMessagePlayback(); setStatus('idle'); return; }
     setError(''); setStatus('loading');
-    try { await playMessage(text, () => { if (mounted.current) setStatus('playing'); }, { userId, companyId }); }
+    try { await playMessage(text, () => { if (mounted.current) setStatus('playing'); }, { userId, companyId }, lang); }
     catch (reason) { if (mounted.current) setError(reason instanceof Error ? reason.message : 'Unable to play audio.'); }
     finally { if (mounted.current) setStatus('idle'); }
   }

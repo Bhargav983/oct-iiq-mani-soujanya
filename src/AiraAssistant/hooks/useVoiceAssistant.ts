@@ -533,7 +533,8 @@ export function useVoiceAssistant(
             turnDispatchedRef.current = false;
             return;
           }
-          processingAudioRef.current?.start(requestedLanguage(finalText, _lang));
+          const turnLanguage = requestedLanguage(finalText, _lang);
+          processingAudioRef.current?.start(turnLanguage);
           const generation = sessionGenerationRef.current;
           const current = () => generation === sessionGenerationRef.current && !isUnmountedRef.current && Boolean(microphoneRef.current?.isCurrent());
 
@@ -565,6 +566,11 @@ export function useVoiceAssistant(
                     {
                       userId: authRef.current.userId,
                       companyId: authRef.current.companyId,
+                    },
+                    turnLanguage,
+                    async () => {
+                      await processingAudioRef.current?.prepareResponsePlayback(800);
+                      if (!current()) throw audioCancelled();
                     },
                   );
                 } catch (ttsError) {

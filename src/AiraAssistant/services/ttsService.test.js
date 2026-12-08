@@ -96,6 +96,17 @@ test('Hindi synthesis preserves spoken Unicode', async () => {
   await pending;
 });
 
+test('the resolved turn language overrides the reply text script for synthesis', async () => {
+  const samples = Array.from({ length: 6000 }, () => 1000);
+  global.fetch = jest.fn().mockResolvedValue(streamedResponse([pcm(samples)]));
+  const pending = playTTS('مرحبا', undefined, undefined, 'hi');
+  await settle();
+  const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+  expect(body.language).toBe('hi');
+  audioContexts[0].scheduled.at(-1).onended();
+  await pending;
+});
+
 test('the first PCM block fades in over 10 ms', async () => {
   const samples = Array.from({ length: 6000 }, () => 16384);
   global.fetch = jest.fn().mockResolvedValue(streamedResponse([pcm(samples)]));
@@ -213,6 +224,24 @@ test('odd-sized streamed chunks stay 16-bit aligned so the reply is not noise', 
   });
 
   scheduled.at(-1).onended();
+  await pending;
+});
+
+test('streamed synthesis waits for the audio handoff gate before playback', async () => {
+  const samples = Array.from({ length: 6000 }, () => 1000);
+  global.fetch = jest.fn().mockResolvedValue(streamedResponse([pcm(samples)]));
+  let releaseGate;
+  const gate = new Promise(resolve => { releaseGate = resolve; });
+  let started = false;
+  const pending = playTTS('gated reply', () => { started = true; }, undefined, 'en', () => gate);
+  await settle();
+  expect(audioContexts[0].scheduled).toHaveLength(0);
+  expect(started).toBe(false);
+  releaseGate();
+  await settle();
+  expect(audioContexts[0].scheduled.length).toBeGreaterThan(0);
+  expect(started).toBe(true);
+  audioContexts[0].scheduled.at(-1).onended();
   await pending;
 });
 

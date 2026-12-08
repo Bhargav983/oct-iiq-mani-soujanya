@@ -4,6 +4,7 @@ import type { VoiceEngineHandle, VoiceEngineProps, VoiceSnapshot } from './Voice
 import { hasNativeVoice, listenNativeVoice, nativeVoiceDebug, requestNativeReady, startNativeVoice, voiceLocale } from '../services/nativeVoice';
 import { PLAYBACK_INTERRUPTION_EVENT, playTTS, ttsService } from '../services/ttsService';
 import { isPublicRoute } from '../utils/publicRoutes';
+import { requestedLanguage } from '../services/voiceLanguage';
 
 const idle: VoiceSnapshot = { supported: false, state: 'IDLE', listening: false, processing: false, transcript: '', done: false, errorMessage: null, wakeWordEnabled: false, audioLevel: 0 };
 
@@ -87,7 +88,7 @@ export const NativeVoiceEngine = forwardRef<VoiceEngineHandle, VoiceEngineProps>
       if (!current()) return;
       if (typeof reply === 'string' && reply.trim()) {
         update({ state: 'SYNTHESIZING' });
-        await playTTS(reply, () => { if (current()) update({ state: 'SPEAKING' }); }, latest.current.auth);
+        await playTTS(reply, () => { if (current()) update({ state: 'SPEAKING' }); }, latest.current.auth, requestedLanguage(value, latest.current.lang));
       }
       if (!current()) return;
       busy.current = false;

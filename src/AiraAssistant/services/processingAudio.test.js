@@ -51,10 +51,12 @@ test('medium responses play only the subtle chime and no spoken filler', () => {
   expect(global.Audio).not.toHaveBeenCalled();
 });
 
-test('slow responses play one chime and one locally bundled Gemini Kore mp3 filler in the active language', () => {
+test('slow responses play one chime and one locally bundled filler in the active language', () => {
   const cues = new ProcessingAudio();
   cues.start('en');
-  jest.advanceTimersByTime(2500);
+  jest.advanceTimersByTime(3499);
+  expect(global.Audio).not.toHaveBeenCalled();
+  jest.advanceTimersByTime(1);
   expect(global.AudioContext).toHaveBeenCalledTimes(1);
   expect(global.Audio).toHaveBeenCalledTimes(1);
   expect(global.Audio.mock.calls[0][0]).toMatch(/^\/audio\/aira\/en\/.+\.mp3$/);
@@ -64,14 +66,32 @@ test('slow responses play one chime and one locally bundled Gemini Kore mp3 fill
   expect(pause).toHaveBeenCalled();
 
   cues.start('hi');
-  jest.advanceTimersByTime(2500);
+  jest.advanceTimersByTime(3500);
   expect(global.Audio.mock.calls[1][0]).toMatch(/^\/audio\/aira\/hi\/.+\.mp3$/);
   cues.stop();
 
   cues.start('ar');
-  jest.advanceTimersByTime(2500);
+  jest.advanceTimersByTime(3500);
   expect(global.Audio.mock.calls[2][0]).toMatch(/^\/audio\/aira\/ar\/.+\.mp3$/);
   cues.stop();
+});
+
+test('response playback waits for the filler to finish and then pads 800 ms', async () => {
+  const cues = new ProcessingAudio();
+  cues.start('en');
+  jest.advanceTimersByTime(3500);
+  const audio = global.Audio.mock.results[0].value;
+  const response = cues.prepareResponsePlayback();
+  audio.onended();
+
+  jest.advanceTimersByTime(799);
+  let completed = false;
+  void response.then(() => { completed = true; });
+  await Promise.resolve();
+  expect(completed).toBe(false);
+  jest.advanceTimersByTime(1);
+  await response;
+  expect(completed).toBe(true);
 });
 
 test('real response audio cancels pending and playing cues', () => {

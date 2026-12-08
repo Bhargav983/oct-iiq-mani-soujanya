@@ -1,4 +1,5 @@
 import { speechText, speechLanguage } from './voiceLanguage';
+import type { Language } from '../types';
 /**
  * Gemini TTS playback through the server-side AiraAssistant speech gateway.
  */
@@ -140,8 +141,11 @@ class TTSService {
     text: string,
     onPlaybackStart?: () => void,
     auth?: AuthParamsInput,
+    language?: Language,
+    beforePlaybackStart?: () => Promise<void>,
   ): Promise<void> {
     text = speechText(text);
+    const responseLanguage = language ?? speechLanguage(text);
     const started = performance.now();
     // Stop any currently playing audio
     this.stopCurrentAudio();
@@ -150,11 +154,11 @@ class TTSService {
     this.synthesis = synthesis;
 
     try {
-      const cacheKey = JSON.stringify([text, auth?.userId, auth?.companyId]);
+      const cacheKey = JSON.stringify([text, auth?.userId, auth?.companyId, responseLanguage]);
       const cached = this.cache.get(cacheKey);
       if (cached) {
         // Replay cached PCM through the same decoder as a live response.
-        await this.playStreamingPcm(readerFromBytes(cached), generation, onPlaybackStart, started);
+        await this.playStreamingPcm(readerFromBytes(cached), generation, onPlaybackStart, started, undefined, beforePlaybackStart);
         return;
       }
       console.log('🔊 [TTS] Converting text to speech:', text.substring(0, 50) + '...');
@@ -169,7 +173,7 @@ class TTSService {
         },
         body: JSON.stringify({
           text,
-          language: speechLanguage(text),
+          language: responseLanguage,
           // Same contract as the chat webhook — empty strings are sent
           // through unchanged when AuthContext has not yet hydrated.
           user_id: auth?.userId ?? '',
@@ -187,7 +191,7 @@ class TTSService {
       // The gateway streams chunked raw PCM with no Content-Length, so the
       // body is the only source of audio — it must be consumed progressively
       // and cannot be replayed from a blob.
-      await this.playStreamingPcm(response, generation, onPlaybackStart, started, cacheKey);
+      await this.playStreamingPcm(response, generation, onPlaybackStart, started, cacheKey, beforePlaybackStart);
 
     } catch (error) {
       if (generation !== this.generation) return;
@@ -222,6 +226,7 @@ class TTSService {
     onPlaybackStart?: () => void,
     startedAt?: number,
     cacheKey?: string,
+    beforePlaybackStart?: () => Promise<void>,
   ): Promise<void> {
     // Structural check rather than `instanceof Response`: `Response` is not a
     // global in every environment this module is exercised in.
@@ -335,6 +340,12 @@ class TTSService {
         schedule(merged, final);
       };
 
+      const preparePlayback = async (): Promise<boolean> => {
+        if (session.started) return true;
+        await beforePlaybackStart?.();
+        return !session.stopped && generation === this.generation;
+      };
+
       /**
        * Converts raw PCM16 bytes to Float32 samples. `carryByte` is the odd
        * trailing byte left by the previous chunk, if any.
@@ -378,7 +389,10 @@ class TTSService {
               pendingSamples += samples.length;
               // Hold the jitter buffer before the first block, then stream freely.
               if (!session.started) {
-                if (pendingSamples >= PREFETCH_SAMPLES) flushPending();
+                if (pendingSamples >= PREFETCH_SAMPLES) {
+                  if (!(await preparePlayback())) return;
+                  flushPending();
+                }
               } else {
                 flushPending();
               }
@@ -394,6 +408,7 @@ class TTSService {
           bodyDone = true;
           // Body drained: fade the final PCM block, even if it was scheduled
           // before the network finished, then append silence before closing.
+          if (!session.started && pending.length && !(await preparePlayback())) return;
           if (lastSource?.buffer) {
             const finalSamples = lastSource.buffer.getChannelData(0);
             const fadeSamples = Math.min(ENDING_FADE_SAMPLES, finalSamples.length);
@@ -538,6 +553,8 @@ export async function playTTS(
   text: string,
   onPlaybackStart?: () => void,
   auth?: AuthParamsInput,
+  language?: Language,
+  beforePlaybackStart?: () => Promise<void>,
 ): Promise<void> {
-  return ttsService.playTTS(text, onPlaybackStart, auth);
+  return ttsService.playTTS(text, onPlaybackStart, auth, language, beforePlaybackStart);
 }

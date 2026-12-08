@@ -20,9 +20,9 @@ test('stripMarkdownForSpeech removes Markdown syntax cleanly for TTS', () => {
   expect(stripMarkdownForSpeech('### 1. Safety\n\n- **Isolate Power:** Turn off breaker.')).toBe('1. Safety. Isolate Power: Turn off breaker.');
 });
 
-test('requestedLanguage detects Hindi, Arabic, and explicit language switches', () => {
-  expect(requestedLanguage('मेरे पास कितनी मशीनें हैं?', 'en')).toBe('hi');
-  expect(requestedLanguage('كم عدد أجهزتي؟', 'en')).toBe('ar');
+test('requestedLanguage uses the selected language unless the user explicitly switches', () => {
+  expect(requestedLanguage('मेरे पास कितनी मशीनें हैं?', 'en')).toBe('en');
+  expect(requestedLanguage('كم عدد أجهزتي؟', 'hi')).toBe('hi');
   expect(requestedLanguage('Please reply in Hindi', 'en')).toBe('hi');
   expect(requestedLanguage('Please answer in Arabic', 'en')).toBe('ar');
   expect(requestedLanguage('How many machines?', 'hi')).toBe('hi');
