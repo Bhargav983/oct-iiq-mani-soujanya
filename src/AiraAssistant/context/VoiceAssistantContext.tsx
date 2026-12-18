@@ -15,6 +15,7 @@ import type { Language } from '../types';
 import { getAuthContext, useAuth, type AuthParams } from '../utils/useAuth';
 import { ANDROID_AUDIO_EVENT, androidAudioBackgrounded } from '../services/androidAudio';
 import { listenNativeVoice } from '../services/nativeVoice';
+import { useVoiceScreenAwake } from '../hooks/useVoiceScreenAwake';
 
 type NavigateFn = (path: string) => void;
 type VoiceResultHandler = (text: string) => Promise<string | void> | string | void;
@@ -172,6 +173,7 @@ export function VoiceAssistantProvider({ children, lang = 'en' }: VoiceAssistant
    * changes so the hook's route-watcher effect re-fires.
    */
   const [currentPathname, setCurrentPathname] = useState<string | null>(null);
+  useVoiceScreenAwake(isVoiceActive && currentPathname === '/chat-bot');
   /** Late-bound mirror of isVoiceActive so the voice hook can poll session
    * state without stale-closure issues inside its async turn loop. */
   const isVoiceActiveRef = useRef(false);
